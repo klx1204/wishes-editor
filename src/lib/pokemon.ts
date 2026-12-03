@@ -159,12 +159,12 @@ export class BoxMon {
     return (((x & 0xffff) ^ (x >>> 16)) & 0xffff) < 8;
   }
   get abilityNum() {
-    return (u32(this.sub(3), 8) >>> 30) & 3;
+    return (u32(this.sub(3), 8) >>> 29) & 3;
   }
   set abilityNum(v: number) {
     this.edit((s) => {
       const x = u32(s[3], 8);
-      w32(s[3], 8, (x & ~(3 << 30)) | ((v & 3) << 30));
+      w32(s[3], 8, (x & ~(3 << 29)) | ((v & 3) << 29));
     });
   }
 
