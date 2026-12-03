@@ -1,6 +1,34 @@
 import { u16, u32, w16, w32, POKEMON_SIZE, BOX_MON_SIZE } from './save';
 import { decodeText, encodeText, SPECIES, SPECIES_BY_VALUE, CHARMAP, CODE_TO_CHAR } from './data';
 
+function growthOf(species: number) {
+  return SPECIES_BY_VALUE.get(species)?.growth || 'GROWTH_MEDIUM_FAST';
+}
+export function expForLevel(growth: string, n: number): number {
+  const n2 = n * n;
+  const n3 = n2 * n;
+  switch (growth) {
+    case 'GROWTH_FAST': return Math.floor((4 * n3) / 5);
+    case 'GROWTH_SLOW': return Math.floor((5 * n3) / 4);
+    case 'GROWTH_MEDIUM_SLOW': return Math.floor((6 * n3) / 5 - 15 * n2 + 100 * n - 140);
+    case 'GROWTH_ERRATIC':
+      if (n <= 50) return Math.floor(((100 - n) * n3) / 50);
+      if (n <= 68) return Math.floor(((150 - n) * n3) / 100);
+      if (n <= 98) return Math.floor((((1911 - 10 * n) / 3) * n3) / 500);
+      return Math.floor(((160 - n) * n3) / 100);
+    case 'GROWTH_FLUCTUATING':
+      if (n <= 15) return Math.floor((((n + 1) / 3 + 24) * n3) / 50);
+      if (n <= 36) return Math.floor(((n + 14) * n3) / 50);
+      return Math.floor((((n / 2) + 32) * n3) / 50);
+    default: return n3;
+  }
+}
+export function levelFromExp(growth: string, exp: number): number {
+  let level = 1;
+  while (level < 100 && expForLevel(growth, level + 1) <= exp) level++;
+  return level;
+}
+
 export const SECURE_OFF = 32;
 export const SBOX = 12;
 
@@ -48,12 +76,10 @@ export class BoxMon {
   }
 
   private encrypt(plain: Uint8Array) {
-    for (let i = 0; i < 48; i += 4) w32(this.data, SECURE_OFF + i, (u32(plain, i) ^ this.pid ^ this.otId) >>> 0);
+    // Gen 3 checksum is the sum of the *plaintext* u16 words.
     let sum = 0;
-    for (let i = 0; i < 48; i += 4) {
-      const v = u32(this.data, SECURE_OFF + i);
-      sum = (sum + v + (v >>> 16)) & 0xffff;
-    }
+    for (let i = 0; i < 48; i += 2) sum = (sum + u16(plain, i)) & 0xffff;
+    for (let i = 0; i < 48; i += 4) w32(this.data, SECURE_OFF + i, (u32(plain, i) ^ this.pid ^ this.otId) >>> 0);
     w16(this.data, 0x1c, sum);
   }
 
@@ -129,8 +155,11 @@ export class BoxMon {
     return (v >>> 31) & 1;
   }
 
-  get partyLevel() { return this.isParty ? this.data[0x54] : 0; }
-  set partyLevel(v: number) { if (this.isParty) this.data[0x54] = v & 0xff; }
+  get partyLevel() { return levelFromExp(growthOf(this.species), this.experience); }
+  set partyLevel(v: number) {
+    this.experience = expForLevel(growthOf(this.species), Math.max(1, Math.min(100, v)));
+    if (this.isParty) this.data[0x54] = v & 0xff;
+  }
   get partyHp() { return this.isParty ? u16(this.data, 0x56) : 0; }
   get partyMaxHp() { return this.isParty ? u16(this.data, 0x58) : 0; }
   get partyStats(): MonStats {

@@ -5,8 +5,8 @@ export const SECTOR_DATA = 3968;
 export const SIGNATURE = 0x08012025;
 export const NUM_SECTORS = 32;
 
-export const SB2_SIZE = 0xf20;
-export const SB1_SIZE = 0x3d34;
+export const SB2_SIZE = 0xf44;
+export const SB1_SIZE = 0x3d7c;
 export const STORAGE_SIZE = 0x8560;
 
 export const O_PARTY_COUNT = 0x234;
@@ -48,9 +48,9 @@ export const w32 = (d: Uint8Array, o: number, v: number) => {
   d[o + 3] = (v >>> 24) & 0xff;
 };
 
-function checksum(data: Uint8Array) {
+function checksum(data: Uint8Array, size: number) {
   let sum = 0;
-  for (let i = 0; i < SECTOR_DATA; i += 4) sum = (sum + u32(data, i)) >>> 0;
+  for (let i = 0; i < size; i += 4) sum = (sum + u32(data, i)) >>> 0;
   return ((sum >>> 16) + sum) & 0xffff;
 }
 
@@ -60,6 +60,14 @@ export interface SectorInfo {
   checksum: number;
   signature: number;
   counter: number;
+}
+
+export function sectorSize(id: number) {
+  if (id === 0) return SB2_SIZE;
+  if (id >= 1 && id <= 3) return SECTOR_DATA;
+  if (id === 4) return SB1_SIZE - 3 * SECTOR_DATA;
+  if (id >= 5 && id <= 12) return SECTOR_DATA;
+  return STORAGE_SIZE - 8 * SECTOR_DATA;
 }
 
 export class SaveFile {
@@ -194,22 +202,24 @@ export class SaveFile {
 
   export(): Uint8Array {
     const out = this.raw.slice();
-    const newCounter = (this.counter + 1) >>> 0;
+    // the engine picks the physical slot with counter % 2; keep the parity so it reads the slot we edited
+    const newCounter = this.counter;
     for (let id = 0; id < 14; id++) {
       const idx = this.latest[id];
       if (idx === undefined) continue;
       const o = idx * SECTOR_SIZE;
+      const size = sectorSize(id);
       let chunk: Uint8Array;
-      if (id === 0) chunk = this.sb2.subarray(0, SECTOR_DATA);
+      if (id === 0) chunk = this.sb2.subarray(0, size);
       else if (id <= 4) {
         const off = (id - 1) * SECTOR_DATA;
-        chunk = this.sb1.subarray(off, off + SECTOR_DATA);
+        chunk = this.sb1.subarray(off, off + size);
       } else {
         const off = (id - 5) * SECTOR_DATA;
-        chunk = this.storage.subarray(off, off + SECTOR_DATA);
+        chunk = this.storage.subarray(off, off + size);
       }
       out.set(chunk, o);
-      w16(out, o + 4086, checksum(out.subarray(o, o + SECTOR_DATA)));
+      w16(out, o + 4086, checksum(out.subarray(o, o + size), size));
       w32(out, o + 4088, SIGNATURE);
       w32(out, o + 4092, newCounter);
     }
