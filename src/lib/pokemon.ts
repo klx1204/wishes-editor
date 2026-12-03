@@ -1,0 +1,172 @@
+import { u16, u32, w16, w32, POKEMON_SIZE, BOX_MON_SIZE } from './save';
+import { decodeText, encodeText, SPECIES, SPECIES_BY_VALUE, CHARMAP, CODE_TO_CHAR } from './data';
+
+export const SECURE_OFF = 32;
+export const SBOX = 12;
+
+const POS = [
+  [0,0,0,0,0,0,1,1,2,3,2,3,1,1,2,3,2,3,1,1,2,3,2,3],
+  [1,1,2,3,2,3,0,0,0,0,0,1,2,3,1,1,3,2,2,3,1,1,3,2],
+  [2,3,1,1,3,2,2,3,1,1,3,2,0,0,0,0,0,0,3,2,3,2,1,1],
+  [3,2,3,2,1,1,3,2,3,2,1,1,3,2,3,2,1,1,0,0,0,0,0,0],
+];
+
+export interface MonStats {
+  hp: number; atk: number; def: number; spa: number; spd: number; spe: number;
+}
+
+export class BoxMon {
+  data: Uint8Array;
+  constructor(data: Uint8Array) {
+    if (data.length !== BOX_MON_SIZE && data.length !== POKEMON_SIZE) {
+      throw new Error(`bad mon size ${data.length}`);
+    }
+    this.data = data;
+  }
+  get isParty() { return this.data.length === POKEMON_SIZE; }
+  get isEmpty() { return this.data.every((b) => b === 0); }
+  get pid() { return u32(this.data, 0); }
+  set pid(v) { w32(this.data, 0, v); }
+  get otId() { return u32(this.data, 4); }
+  set otId(v) { w32(this.data, 4, v); }
+  get nicknameBytes() { return this.data.subarray(8, 18); }
+  set nicknameBytes(v: Uint8Array) { this.data.fill(0xff, 8, 18); this.data.set(v.subarray(0, 10), 8); }
+  get language() { return this.data[0x12] & 7; }
+  get hiddenNature() { return this.data[0x12] >> 3; }
+  get isEgg() { return !!(this.data[0x13] & 4); }
+  get hasSpecies() { return !!(this.data[0x13] & 2); }
+  get otNameBytes() { return this.data.subarray(0x14, 0x1b); }
+  get markings() { return this.data[0x1b] & 0xf; }
+  get checksum() { return u16(this.data, 0x1c); }
+
+  private pos(type: number) { return POS[type][this.pid % 24]; }
+
+  decrypt(): Uint8Array {
+    const plain = new Uint8Array(48);
+    for (let i = 0; i < 48; i += 4) w32(plain, i, (u32(this.data, SECURE_OFF + i) ^ this.pid ^ this.otId) >>> 0);
+    return plain;
+  }
+
+  private encrypt(plain: Uint8Array) {
+    for (let i = 0; i < 48; i += 4) w32(this.data, SECURE_OFF + i, (u32(plain, i) ^ this.pid ^ this.otId) >>> 0);
+    let sum = 0;
+    for (let i = 0; i < 48; i += 4) {
+      const v = u32(this.data, SECURE_OFF + i);
+      sum = (sum + v + (v >>> 16)) & 0xffff;
+    }
+    w16(this.data, 0x1c, sum);
+  }
+
+  /** return a copy of substruct `type` (0..3) */
+  sub(type: number): Uint8Array {
+    const plain = this.decrypt();
+    const p = this.pos(type) * SBOX;
+    return plain.subarray(p, p + SBOX);
+  }
+
+  edit(fn: (subs: Uint8Array[]) => void) {
+    const plain = this.decrypt();
+    const subs = [0, 1, 2, 3].map((t) => {
+      const p = this.pos(t) * SBOX;
+      return plain.subarray(p, p + SBOX);
+    });
+    fn(subs);
+    this.encrypt(plain);
+  }
+
+  get species() { return u16(this.sub(0), 0) & 0x7ff; }
+  set species(v: number) { this.edit((s) => w16(s[0], 0, (u16(s[0], 0) & ~0x7ff) | (v & 0x7ff))); }
+  get teraType() { return (u16(this.sub(0), 0) >> 11) & 0x1f; }
+  get heldItem() { return u16(this.sub(0), 2) & 0x3ff; }
+  set heldItem(v: number) { this.edit((s) => w16(s[0], 2, (u16(s[0], 2) & ~0x3ff) | (v & 0x3ff))); }
+  get experience() { return u32(this.sub(0), 4) & 0x1fffff; }
+  set experience(v: number) { this.edit((s) => w32(s[0], 4, (u32(s[0], 4) & ~0x1fffff) | (v & 0x1fffff))); }
+  get ppBonuses() { return this.sub(0)[8]; }
+  get friendship() { return this.sub(0)[9]; }
+  set friendship(v: number) { this.edit((s) => { s[0][9] = v & 0xff; }); }
+  get ball() { return u16(this.sub(0), 10) & 0x3f; }
+  set ball(v: number) { this.edit((s) => w16(s[0], 10, (u16(s[0], 10) & ~0x3f) | (v & 0x3f))); }
+
+  get moves(): number[] { const s = this.sub(1); return [0, 2, 4, 6].map((o) => u16(s, o) & 0x7ff); }
+  setMove(i: number, v: number) { this.edit((s) => w16(s[1], i * 2, (u16(s[1], i * 2) & ~0x7ff) | (v & 0x7ff))); }
+  get pp(): number[] { const s = this.sub(1); return [8, 9, 10, 11].map((o) => s[o] & 0x7f); }
+  setPP(i: number, v: number) { this.edit((s) => { s[1][8 + i] = (s[1][8 + i] & 0x80) | (v & 0x7f); }); }
+
+  get evs(): number[] { const s = this.sub(2); return [0, 1, 2, 3, 4, 5].map((o) => s[o]); }
+  setEV(i: number, v: number) { this.edit((s) => { s[2][i] = v & 0xff; }); }
+  get customAbility() { return u16(this.sub(2), 6); }
+  set customAbility(v: number) { this.edit((s) => w16(s[2], 6, v)); }
+  get paw(): number[] {
+    const v = u32(this.sub(2), 8);
+    return [0, 5, 10, 15, 20].map((sh) => {
+      const x = (v >>> sh) & 0x1f;
+      return x >= 16 ? x - 32 : x;
+    });
+  }
+
+  get pokerus() { return this.sub(3)[0]; }
+  get metLocation() { return this.sub(3)[1]; }
+  get metLevel() { return u16(this.sub(3), 2) & 0x7f; }
+  get metGame() { return (u16(this.sub(3), 2) >> 7) & 0xf; }
+  get ivs(): number[] {
+    const v = u32(this.sub(3), 4);
+    return [0, 5, 10, 15, 20, 25].map((sh) => (v >>> sh) & 0x1f);
+  }
+  setIV(i: number, val: number) {
+    this.edit((s) => {
+      const v = u32(s[3], 4);
+      const sh = [0, 5, 10, 15, 20, 25][i];
+      w32(s[3], 4, (v & ~(0x1f << sh)) | ((val & 0x1f) << sh));
+    });
+  }
+  get nature() { return this.pid % 25; }
+  get shiny() {
+    const x = (this.pid ^ this.otId) >>> 0;
+    return (((x & 0xffff) ^ (x >>> 16)) & 0xffff) < 8;
+  }
+  get abilityNum() {
+    const v = u32(this.sub(3), 8);
+    return (v >>> 31) & 1;
+  }
+
+  get partyLevel() { return this.isParty ? this.data[0x54] : 0; }
+  set partyLevel(v: number) { if (this.isParty) this.data[0x54] = v & 0xff; }
+  get partyHp() { return this.isParty ? u16(this.data, 0x56) : 0; }
+  get partyMaxHp() { return this.isParty ? u16(this.data, 0x58) : 0; }
+  get partyStats(): MonStats {
+    if (!this.isParty) return { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+    return {
+      hp: u16(this.data, 0x58), atk: u16(this.data, 0x5a), def: u16(this.data, 0x5c),
+      spe: u16(this.data, 0x5e), spa: u16(this.data, 0x60), spd: u16(this.data, 0x62),
+    };
+  }
+  get status() { return this.isParty ? u32(this.data, 0x50) : 0; }
+
+  get nickname() { return decodeText(this.nicknameBytes); }
+  get otName() { return decodeText(this.otNameBytes); }
+}
+
+/** Whether a save's names look like the Chinese build (double byte hanzi). */
+export function isChineseText(bytes: Uint8Array) {
+  for (let i = 0; i + 1 < bytes.length; i += 2) {
+    const code = ((bytes[i] << 8) | bytes[i + 1]).toString(16).toUpperCase().padStart(4, '0');
+    if (CODE_TO_CHAR.has(code)) return true;
+  }
+  return false;
+}
+
+export function defaultNickname(speciesIndex: number, chinese: boolean) {
+  const sp = SPECIES_BY_VALUE.get(speciesIndex);
+  if (!sp) return '-----';
+  return chinese && sp.zh ? sp.zh : sp.name;
+}
+
+export function encodeDefaultNickname(speciesIndex: number, chinese: boolean) {
+  return encodeText(defaultNickname(speciesIndex, chinese), 10);
+}
+
+export function speciesName(index: number, chinese: boolean) {
+  const sp = SPECIES_BY_VALUE.get(index);
+  if (!sp) return `#${index}`;
+  return chinese && sp.zh ? sp.zh : sp.name;
+}

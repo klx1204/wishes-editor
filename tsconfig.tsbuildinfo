@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/bagpanel.tsx","./src/components/boxpanel.tsx","./src/components/moneditor.tsx","./src/components/overview.tsx","./src/components/partypanel.tsx","./src/components/trainerpanel.tsx","./src/components/ui.tsx","./src/lib/data.ts","./src/lib/pokemon.ts","./src/lib/save.ts","./src/lib/validation.ts"],"version":"5.9.3"}
