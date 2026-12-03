@@ -1,6 +1,6 @@
 import React from 'react';
 import { BoxMon, encodeDefaultNickname } from '../lib/pokemon';
-import { SPECIES, ITEMS, ABILITIES, ABILITY_BY_ID, MOVE_BY_ID, speciesByValue, moveByValue, abilityByValue, itemByValue, itemDisplayName, TYPE_ZH, CAT_ZH, legalMoves, AM_BLACKLIST } from '../lib/data';
+import { SPECIES, ITEMS, ABILITIES, ABILITY_BY_ID, MOVE_BY_ID, speciesByValue, moveByValue, abilityByValue, itemByValue, itemDisplayName, speciesLabel, TYPE_ZH, CAT_ZH, legalMoves, AM_BLACKLIST } from '../lib/data';
 import { NATURE_INFO, validateMon } from '../lib/validation';
 import { Button, Card, Field, Modal, NumberInput, Picker, Pill, TypeChip } from './ui';
 
@@ -9,6 +9,7 @@ const STAT_LABELS = ['HP', '攻击', '防御', '特攻', '特防', '速度'];
 export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; chinese: boolean; onChange: () => void; onClose: () => void }) {
   const [pick, setPick] = React.useState<'species' | 'item' | 'ability' | number | null>(null);
   const sp = speciesByValue(mon.species);
+  const displayName = sp ? speciesLabel(sp, chinese) : `物种 #${mon.species}`;
   const issues = validateMon(mon, chinese);
   const evTotal = mon.evs.reduce((a, b) => a + b, 0);
   const legal = React.useMemo(() => legalMoves(mon.species), [mon.species]);
@@ -19,7 +20,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
   const setNature = (n: number) => { mon.pid = mon.pid - (mon.pid % 25) + n; mon.recalcStats(); onChange(); };
 
   return (
-    <Modal title={sp ? (chinese && sp.zh ? sp.zh : sp.name) : `物种 #${mon.species}`}
+    <Modal title={displayName}
       subtitle={`${mon.isParty ? `队伍 · Lv.${mon.partyLevel}` : '盒子'} · ${mon.nickname || '无昵称'}`}
       onClose={onClose} wide footer={<div className="row-between"><span className="muted">{issues.length ? `${issues.length} 条检查结果` : '未发现问题'}</span><Button variant="primary" onClick={onClose}>完成</Button></div>}>
       <div className="editor-grid">
@@ -27,7 +28,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
           <h3>基本信息</h3>
           <Field label="物种">
             <div className="row">
-              <span className="readonly grow">{sp ? `${sp.zh && chinese ? sp.zh : sp.name} · #${sp.dex}` : '—'}</span>
+              <span className="readonly grow">{sp ? `${displayName} · #${sp.dex}` : '—'}</span>
               <Button size="sm" onClick={() => setPick('species')}>更换</Button>
             </div>
           </Field>
@@ -110,7 +111,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
             <span className="muted small">IV</span>
             {mon.ivs.map((v, i) => <NumberInput key={i} value={v} min={0} max={31} onChange={(x) => { mon.setIV(i, x); mon.recalcStats(); onChange(); }} />)}
             <span className="muted small">EV</span>
-            {mon.evs.map((v, i) => <NumberInput key={i} value={v} min={0} max={252} onChange={(x) => { mon.setEV(i, x); mon.recalcStats(); onChange(); }} />)}
+            {mon.evs.map((v, i) => <NumberInput key={i} value={v} min={0} max={252} onChange={(x) => { const other = evTotal - mon.evs[i]; mon.setEV(i, Math.min(x, Math.max(0, 510 - other))); mon.recalcStats(); onChange(); }} />)}
           </div>
           <p className={`hint ${evTotal > 510 ? 'error-text' : ''}`}>努力值总和 {evTotal} / 510</p>
         </Card>
@@ -127,7 +128,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
       </Card>
 
       {pick === 'species' && <Picker title="选择物种" items={SPECIES} search={(it, q) => it.name.toLowerCase().includes(q) || (it.zh ?? '').includes(q) || it.id.toLowerCase().includes(q)}
-        render={(it) => <span>{it.zh ? `${it.zh} · ` : ''}{it.name}<span className="muted"> · 图鉴 #{it.dex || it.value}</span></span>}
+        render={(it) => <span>{speciesLabel(it, chinese)}<span className="muted"> · 图鉴 #{it.dex || it.value}</span></span>}
         onPick={(it) => { mon.species = it.value; mon.recalcStats(); onChange(); }} onClose={() => setPick(null)} />}
       {pick === 'item' && <Picker title="选择道具" items={ITEMS}
         search={(it, q) => itemDisplayName(it).toLowerCase().includes(q) || it.name.toLowerCase().includes(q) ||

@@ -29,11 +29,27 @@ export interface Move {
 export interface Item { id: string; value: number; name: string; zh: string; pocket: string; move?: string; ability?: string }
 export interface Ability { id: string; value: number; name: string; zh: string; desc?: string; descZh?: string }
 
-export const SPECIES = speciesJson as unknown as Species[];
+export const SPECIES = (speciesJson as unknown as Species[]).slice().sort((a, b) =>
+  (a.dex || 9999) - (b.dex || 9999) || a.id.length - b.id.length || a.id.localeCompare(b.id));
 export const MOVES = movesJson as unknown as Move[];
 export const ITEMS = itemsJson as unknown as Item[];
 export const ABILITIES = abilitiesJson as unknown as Ability[];
 export const CHARMAP = charmapJson as unknown as Record<string, string>;
+
+const FORM_LABELS: [RegExp, string][] = [
+  [/_GMAX$/, '超极巨'], [/_MEGA_X$/, 'Mega X'], [/_MEGA_Y$/, 'Mega Y'], [/_MEGA$/, 'Mega'],
+  [/_ALOLA$/, '阿罗拉'], [/_GALAR$/, '伽勒尔'], [/_HISUI$/, '洗翠'], [/_PALDEA$/, '帕底亚'],
+  [/_TOTEM$/, '霸主'], [/_ORIGIN$/, '起源'], [/_THERIAN$/, '灵兽'], [/_BLACK$/, '黑'], [/_WHITE$/, '白'],
+];
+export function formLabel(sp: Species): string {
+  for (const [re, label] of FORM_LABELS) if (re.test(sp.id)) return label;
+  return '';
+}
+export function speciesLabel(sp: Species, chinese: boolean): string {
+  const base = chinese && sp.zh ? sp.zh : sp.name;
+  const form = formLabel(sp);
+  return form ? `${base}（${form}）` : base;
+}
 
 export const SPECIES_BY_ID = new Map(SPECIES.map((s) => [s.id, s]));
 export const SPECIES_BY_VALUE = new Map(SPECIES.map((s) => [s.value, s]));
@@ -180,7 +196,11 @@ export function legalMoves(speciesId: number): LegalMove[] {
   for (const id of sp.hm) add(id, 'HM');
   for (const id of sp.tutor) add(id, '定点教学');
   for (const id of sp.egg) add(id, '蛋招');
-  return [...out.values()].sort((a, b) => a.move.value - b.move.value);
+  const sourceOrder: Record<MoveSource, number> = { 升级: 0, TM: 1, HM: 2, 定点教学: 3, 蛋招: 4 };
+  return [...out.values()].sort((a, b) =>
+    sourceOrder[a.source] - sourceOrder[b.source] ||
+    (a.level ?? 999) - (b.level ?? 999) ||
+    (a.move.zh || a.move.name).localeCompare(b.move.zh || b.move.name, 'zh'));
 }
 
 export function searchSpecies(q: string) {

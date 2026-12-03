@@ -1,6 +1,8 @@
 import React from 'react';
 import { SaveFile } from './lib/save';
 import { BoxMon, isChineseText } from './lib/pokemon';
+import { validateMon } from './lib/validation';
+import { BOX_COUNT, BOX_SLOTS } from './lib/save';
 import { Overview } from './components/Overview';
 import { TrainerPanel } from './components/TrainerPanel';
 import { PartyPanel } from './components/PartyPanel';
@@ -93,6 +95,16 @@ export default function App() {
 
   const download = () => {
     if (!save) return;
+    let errors = 0;
+    for (let i = 0; i < save.partyCount; i++) errors += validateMon(new BoxMon(save.partyMon(i)), chinese).filter((x) => x.level === 'error').length;
+    for (let b = 0; b < BOX_COUNT; b++) for (let s = 0; s < BOX_SLOTS; s++) {
+      const m = new BoxMon(save.boxMon(b, s));
+      if (!m.isEmpty) errors += validateMon(m, chinese).filter((x) => x.level === 'error').length;
+    }
+    if (errors > 0) {
+      window.alert(`存档里还有 ${errors} 个合法性错误，请先在宝可梦编辑页修正后再导出。`);
+      return;
+    }
     const bytes = save.export();
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/octet-stream' });
     const a = document.createElement('a');

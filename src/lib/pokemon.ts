@@ -62,7 +62,22 @@ export class BoxMon {
   get isParty() { return this.data.length === POKEMON_SIZE; }
   get isEmpty() { return this.data.every((b) => b === 0); }
   get pid() { return u32(this.data, 0); }
-  set pid(v) { w32(this.data, 0, v); }
+  set pid(v: number) {
+    const oldPid = u32(this.data, 0);
+    const newPid = v >>> 0;
+    if (oldPid === newPid) return;
+    // PID controls both the encryption key and the substruct order, so decrypt with
+    // the old PID, reorder into the new layout and re-encrypt with the new PID.
+    const plain = this.decrypt();
+    const subs = [0, 1, 2, 3].map((type) => {
+      const pos = POS[type][oldPid % 24] * SBOX;
+      return plain.slice(pos, pos + SBOX);
+    });
+    w32(this.data, 0, newPid);
+    const next = new Uint8Array(48);
+    for (let type = 0; type < 4; type++) next.set(subs[type], POS[type][newPid % 24] * SBOX);
+    this.encrypt(next);
+  }
   get otId() { return u32(this.data, 4); }
   set otId(v) { w32(this.data, 4, v); }
   get nicknameBytes() { return this.data.subarray(8, 18); }
