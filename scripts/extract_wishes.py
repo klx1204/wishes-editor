@@ -22,7 +22,7 @@ def parse_constant_table(text, prefix, field_res):
         body = entries[i + 1]
         fields = {}
         for key, pat in field_res.items():
-            m = re.search(pat, body)
+            m = re.search(pat, body, re.S)
             if m:
                 fields[key] = m.group(1)
         yield name, fields
@@ -47,6 +47,36 @@ def name_table(base, path, prefix, field_res):
     for name, fld in parse_constant_table(read(p), prefix, field_res):
         out[name] = fld
     return out
+
+
+def c_string(body):
+    parts = re.findall(r'"((?:[^"\\]|\\.)*)"', body)
+    s = ''.join(parts)
+    return s.replace('\\n', '\n').replace('\\p', '\n\n').replace('\\l', '\n')
+
+
+def tm_hm_sets():
+    t = read(os.path.join(SRC, 'include/constants/tms_hms.h'))
+    def block(name):
+        m = re.search(r'#define ' + name + r'\(F\)(.*?)(?=\n\n|\Z)', t, re.S)
+        return {'MOVE_' + x for x in re.findall(r'F\((\w+)\)', m.group(1))} if m else set()
+    return block('FOREACH_TM'), block('FOREACH_HM')
+
+
+def parse_egg_moves():
+    out = {}
+    t = read(os.path.join(SRC, 'src/data/pokemon/egg_moves.h'))
+    for m in re.finditer(r'static const u16 (s\w+EggMoveLearnset)\[\]\s*=\s*\{(.*?)\n\};', t, re.S):
+        out[m.group(1)] = re.findall(r'(MOVE_\w+)', m.group(2))
+    return out
+
+
+def tm_hm_sets():
+    t = read(os.path.join(SRC, 'include/constants/tms_hms.h'))
+    def block(name):
+        m = re.search(r'#define ' + name + r'\(F\)(.*?)(?=\n\n|\Z)', t, re.S)
+        return {'MOVE_' + x for x in re.findall(r'F\((\w+)\)', m.group(1))} if m else set()
+    return block('FOREACH_TM'), block('FOREACH_HM')
 
 
 def parse_level_learnsets():
@@ -99,6 +129,8 @@ def parse_species():
     zh_names = species_names(ZH)
     values = parse_defines('include/constants/species.h', 'SPECIES')
     dex_values = parse_dex_enum()
+    eggs = parse_egg_moves()
+    tms, hms = tm_hm_sets()
     level = parse_level_learnsets()
     teach = parse_teachable()
     out = []
@@ -127,7 +159,9 @@ def parse_species():
                 if 'name' not in fld or 'hp' not in fld or name not in values:
                     continue
                 types = [x.strip().replace('TYPE_', '') for x in fld.get('types', '').split(',') if x.strip()]
-                abilities = [x.strip() for x in fld.get('abilities', '').split(',') if x.strip() and x.strip() != 'ABILITY_NONE']
+                abilities = [x.strip() for x in fld.get('abilities', '').split(',') if x.strip()][:3]
+                while len(abilities) < 3:
+                    abilities.append('ABILITY_NONE')
                 evos = []
                 for em in re.finditer(r'\{(EVO_\w+),\s*([^,]+),\s*(SPECIES_\w+)\}', fld.get('evo', '')):
                     evos.append([em.group(1), em.group(2).strip(), em.group(3)])
@@ -144,7 +178,10 @@ def parse_species():
                     'gender': fld.get('gender', ''),
                     'growth': fld.get('growth', ''),
                     'lv': level.get(fld.get('lv', ''), []),
-                    'tm': teach.get(fld.get('tm', ''), []),
+                    'tm': [m for m in teach.get(fld.get('tm', ''), []) if m in tms],
+                    'hm': [m for m in teach.get(fld.get('tm', ''), []) if m in hms],
+                    'tutor': [m for m in teach.get(fld.get('tm', ''), []) if m not in tms and m not in hms and m != 'MOVE_UNAVAILABLE'],
+                    'egg': [m for m in eggs.get(fld.get('lv', '').replace('LevelUpLearnset', 'EggMoveLearnset'), []) if m != 'MOVE_UNAVAILABLE'],
                     'evos': evos,
                 })
     return out
@@ -152,7 +189,7 @@ def parse_species():
 
 def parse_moves():
     values = parse_enum('include/constants/moves.h', 'MOVE')
-    zh = name_table(ZH, 'src/data/moves_info.h', 'MOVE', {'name': r'\.name\s*=\s*COMPOUND_STRING\("([^"]*)"\)'})
+    zh = name_table(ZH, 'src/data/moves_info.h', 'MOVE', {'name': r'\.name\s*=\s*COMPOUND_STRING\("([^"]*)"\)', 'desc': r'\.description\s*=\s*COMPOUND_STRING\((.*?)\),'})
     out = []
     t = read(os.path.join(SRC, 'src/data/moves_info.h'))
     for name, fld in parse_constant_table(t, 'MOVE', {
@@ -162,6 +199,7 @@ def parse_moves():
         'pp': r'\.pp\s*=\s*(\d+)',
         'type': r'\.type\s*=\s*(?:B_UPDATED_MOVE_TYPES[^?]*\?\s*)?(TYPE_\w+)',
         'cat': r'\.category\s*=\s*(DAMAGE_CATEGORY_\w+)',
+        'desc': r'\.description\s*=\s*COMPOUND_STRING\((.*?)\),',
     }):
         if 'name' not in fld or name not in values:
             continue
@@ -169,7 +207,9 @@ def parse_moves():
         out.append({'id': name, 'value': values[name], 'name': fld['name'], 'zh': z.get('name', ''),
                     'power': int(fld.get('power', 0)), 'acc': int(fld.get('acc', 0)),
                     'pp': int(fld.get('pp', 0)), 'type': fld.get('type', '').replace('TYPE_', ''),
-                    'cat': fld.get('cat', '').replace('DAMAGE_CATEGORY_', '')})
+                    'cat': fld.get('cat', '').replace('DAMAGE_CATEGORY_', ''),
+                    'desc': c_string(fld.get('desc', '')),
+                    'descZh': c_string(zh.get(name, {}).get('desc', ''))})
     return out
 
 
@@ -181,22 +221,23 @@ def parse_items():
     t = read(os.path.join(SRC, 'src/data/items.h'))
     for name, fld in parse_constant_table(t, 'ITEM', {
         'name': r'\.name\s*=\s*(?:ITEM_NAME|_)\("([^"]*)"\)',
+        'pocket': r'\.pocket\s*=\s*(POCKET_\w+)',
     }):
         if 'name' not in fld or name not in values:
             continue
-        out.append({'id': name, 'value': values[name], 'name': fld['name'], 'zh': zh.get(name, {}).get('name', '')})
+        out.append({'id': name, 'value': values[name], 'name': fld['name'], 'zh': zh.get(name, {}).get('name', ''), 'pocket': fld.get('pocket', '')})
     return out
 
 
 def parse_abilities():
     values = parse_enum('include/constants/abilities.h', 'ABILITY')
-    zh = name_table(ZH, 'src/data/abilities.h', 'ABILITY', {'name': r'\.name\s*=\s*_\("([^"]*)"\)'})
+    zh = name_table(ZH, 'src/data/abilities.h', 'ABILITY', {'name': r'\.name\s*=\s*_\("([^"]*)"\)', 'desc': r'\.description\s*=\s*COMPOUND_STRING\((.*?)\),'})
     out = []
     t = read(os.path.join(SRC, 'src/data/abilities.h'))
-    for name, fld in parse_constant_table(t, 'ABILITY', {'name': r'\.name\s*=\s*_\("([^"]*)"\)'}):
+    for name, fld in parse_constant_table(t, 'ABILITY', {'name': r'\.name\s*=\s*_\("([^"]*)"\)', 'desc': r'\.description\s*=\s*COMPOUND_STRING\((.*?)\),'}):
         if 'name' not in fld or name not in values:
             continue
-        out.append({'id': name, 'value': values[name], 'name': fld['name'], 'zh': zh.get(name, {}).get('name', '')})
+        out.append({'id': name, 'value': values[name], 'name': fld['name'], 'zh': zh.get(name, {}).get('name', ''), 'desc': c_string(fld.get('desc', '')), 'descZh': c_string(zh.get(name, {}).get('desc', ''))})
     return out
 
 

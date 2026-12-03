@@ -27,11 +27,11 @@ export const BOXES_OFF = 4;
 export const BOX_NAMES_OFF = 0x8344;
 
 export const POCKETS = [
-  { key: 'items', label: '道具', count: 30 },
-  { key: 'keyItems', label: '重要物品', count: 30 },
-  { key: 'pokeBalls', label: '精灵球', count: 16 },
-  { key: 'tms', label: '招式学习器', count: 64 },
-  { key: 'berries', label: '树果', count: 46 },
+  { key: 'items', label: '道具', count: 30, pocket: 'POCKET_ITEMS', maxQty: 99, locked: false },
+  { key: 'keyItems', label: '重要物品', count: 30, pocket: 'POCKET_KEY_ITEMS', maxQty: 1, locked: true },
+  { key: 'pokeBalls', label: '精灵球', count: 16, pocket: 'POCKET_POKE_BALLS', maxQty: 99, locked: false },
+  { key: 'tms', label: '招式学习器', count: 64, pocket: 'POCKET_TM_HM', maxQty: 99, locked: false },
+  { key: 'berries', label: '树果', count: 46, pocket: 'POCKET_BERRIES', maxQty: 99, locked: false },
 ] as const;
 
 export const u16 = (d: Uint8Array, o: number) => d[o] | (d[o + 1] << 8);
@@ -165,6 +165,9 @@ export class SaveFile {
   }
   get gender() {
     return this.sb2[8];
+  }
+  set gender(v: number) {
+    this.sb2[8] = v & 1;
   }
 
   partyMon(i: number) {

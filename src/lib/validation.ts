@@ -1,5 +1,5 @@
 import { BoxMon, speciesName } from './pokemon';
-import { speciesByValue, moveByValue, abilityByValue, itemByValue, MOVE_BY_ID } from './data';
+import { speciesByValue, moveByValue, abilityByValue, itemByValue, legalMoves } from './data';
 
 export type IssueLevel = 'error' | 'warn' | 'info';
 export interface Issue {
@@ -30,8 +30,7 @@ export function validateMon(mon: BoxMon, chinese: boolean): Issue[] {
   if (evs.some((v) => v > 252)) out.push({ level: 'error', text: '单项努力值超过 252' });
   if (evTotal > 510) out.push({ level: 'error', text: `努力值总和 ${evTotal} 超过 510` });
 
-  const known = new Set<number>(sp.lv.map(([, id]) => moveValue(id)));
-  for (const id of sp.tm) known.add(moveValue(id));
+  const known = new Map(legalMoves(sp.value).map((x) => [x.move.value, x]));
   mon.moves.forEach((id, i) => {
     if (!id) return;
     const mv = moveByValue(id);
@@ -46,8 +45,4 @@ export function validateMon(mon: BoxMon, chinese: boolean): Issue[] {
   if (mon.isEgg) out.push({ level: 'info', text: '这是一枚蛋' });
   if (mon.shiny) out.push({ level: 'info', text: '异色宝可梦' });
   return out;
-}
-
-export function moveValue(id: string) {
-  return MOVE_BY_ID.get(id)?.value ?? -1;
 }

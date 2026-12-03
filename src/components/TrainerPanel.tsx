@@ -12,7 +12,12 @@ export function TrainerPanel({ save, onChange }: { save: SaveFile; onChange: () 
           <h3>身份</h3>
           <Field label="名字"><div className="readonly">{decodeText(save.playerNameBytes) || '—'}</div></Field>
           <Field label="训练家 ID"><div className="readonly mono">{save.trainerId.toString().padStart(10, '0')}</div></Field>
-          <Field label="性别"><div className="readonly">{save.gender === 0 ? '男' : '女'}</div></Field>
+          <Field label="性别" hint="切换后剧情文本/立绘可能不匹配">
+            <select className="input" value={save.gender} onChange={(e) => { save.gender = Number(e.target.value); onChange(); }}>
+              <option value={0}>男</option>
+              <option value={1}>女</option>
+            </select>
+          </Field>
           <Field label="游戏时间"><div className="readonly">{save.playTime.h} 小时 {save.playTime.m} 分 {save.playTime.s} 秒</div></Field>
         </Card>
         <Card>

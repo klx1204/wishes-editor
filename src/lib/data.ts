@@ -7,7 +7,7 @@ import charmapJson from '../data/charmap.json';
 export interface Species {
   id: string;
   value: number;
-  dex: string;
+  dex: number;
   name: string;
   zh: string;
   types: string[];
@@ -17,16 +17,17 @@ export interface Species {
   growth: string;
   lv: [number, string][];
   tm: string[];
+  hm: string[];
+  tutor: string[];
+  egg: string[];
   evos: [string, string, string][];
 }
 export interface Move {
-  id: string;
-  value: number; name: string; zh: string; power: number; acc: number; pp: number; type: string; cat: string;
+  id: string; value: number; name: string; zh: string; power: number; acc: number; pp: number;
+  type: string; cat: string; desc?: string; descZh?: string;
 }
-export interface Item { id: string;
-  value: number; name: string; zh: string }
-export interface Ability { id: string;
-  value: number; name: string; zh: string }
+export interface Item { id: string; value: number; name: string; zh: string; pocket: string }
+export interface Ability { id: string; value: number; name: string; zh: string; desc?: string; descZh?: string }
 
 export const SPECIES = speciesJson as unknown as Species[];
 export const MOVES = movesJson as unknown as Move[];
@@ -34,16 +35,15 @@ export const ITEMS = itemsJson as unknown as Item[];
 export const ABILITIES = abilitiesJson as unknown as Ability[];
 export const CHARMAP = charmapJson as unknown as Record<string, string>;
 
-export const SPECIES_BY_ID = new Map(SPECIES.map((s, i) => [s.id, { ...s, index: i }]));
+export const SPECIES_BY_ID = new Map(SPECIES.map((s) => [s.id, s]));
 export const SPECIES_BY_VALUE = new Map(SPECIES.map((s) => [s.value, s]));
-export const MOVE_BY_ID = new Map(MOVES.map((m, i) => [m.id, { ...m, index: i }]));
+export const MOVE_BY_ID = new Map(MOVES.map((m) => [m.id, m]));
 export const MOVE_BY_VALUE = new Map(MOVES.map((m) => [m.value, m]));
-export const ITEM_BY_ID = new Map(ITEMS.map((it, i) => [it.id, { ...it, index: i }]));
+export const ITEM_BY_ID = new Map(ITEMS.map((it) => [it.id, it]));
 export const ITEM_BY_VALUE = new Map(ITEMS.map((it) => [it.value, it]));
-export const ABILITY_BY_ID = new Map(ABILITIES.map((a, i) => [a.id, { ...a, index: i }]));
+export const ABILITY_BY_ID = new Map(ABILITIES.map((a) => [a.id, a]));
 export const ABILITY_BY_VALUE = new Map(ABILITIES.map((a) => [a.value, a]));
 
-// numeric ids used in the save are array indices inside the game's tables
 export const speciesByValue = (n: number) => SPECIES_BY_VALUE.get(n);
 export const moveByValue = (n: number) => MOVE_BY_VALUE.get(n);
 export const itemByValue = (n: number) => ITEM_BY_VALUE.get(n);
@@ -87,11 +87,8 @@ export function encodeText(text: string, bytes = 10): Uint8Array {
   for (const ch of text) {
     if (out.length >= bytes) break;
     const code = CHARMAP[ch];
-    if (code) {
-      out.push(parseInt(code.slice(0, 2), 16), parseInt(code.slice(2, 4), 16));
-    } else if (ASCII[ch] !== undefined) {
-      out.push(ASCII[ch]);
-    }
+    if (code) out.push(parseInt(code.slice(0, 2), 16), parseInt(code.slice(2, 4), 16));
+    else if (ASCII[ch] !== undefined) out.push(ASCII[ch]);
   }
   const buf = new Uint8Array(bytes);
   buf.fill(0xff);
@@ -107,6 +104,10 @@ export const TYPE_ZH: Record<string, string> = {
   ICE: '冰', DRAGON: '龙', DARK: '恶', FAIRY: '妖精', STELLAR: '星晶',
 };
 
+export const CAT_ZH: Record<string, string> = {
+  PHYSICAL: '物理', SPECIAL: '特殊', STATUS: '变化',
+};
+
 export const TYPE_COLOR: Record<string, string> = {
   NORMAL: '#9fa19f', FIGHTING: '#ff8000', FLYING: '#81b9ef', POISON: '#9141cb',
   GROUND: '#915121', ROCK: '#afa981', BUG: '#91a119', GHOST: '#704170',
@@ -115,7 +116,50 @@ export const TYPE_COLOR: Record<string, string> = {
   DARK: '#624d4e', FAIRY: '#ef70ef', STELLAR: '#40b5a5', MYSTERY: '#68a090',
 };
 
-export function searchSpecies(q: string, lang: 'zh' | 'en' = 'zh') {
+export const POCKET_MAP: Record<string, string> = {
+  items: 'POCKET_ITEMS',
+  keyItems: 'POCKET_KEY_ITEMS',
+  pokeBalls: 'POCKET_POKE_BALLS',
+  tms: 'POCKET_TM_HM',
+  berries: 'POCKET_BERRIES',
+};
+
+/** reverse evolution map, for collecting pre-evolution learnsets */
+export const PREVO = new Map<string, Species[]>();
+for (const s of SPECIES) {
+  for (const [, , target] of s.evos) {
+    if (!PREVO.has(target)) PREVO.set(target, []);
+    PREVO.get(target)!.push(s);
+  }
+}
+
+export type MoveSource = '升级' | 'TM' | 'HM' | '教学习' | '蛋招';
+export interface LegalMove { move: Move; source: MoveSource; level?: number }
+
+export function legalMoves(speciesId: number): LegalMove[] {
+  const sp = SPECIES_BY_VALUE.get(speciesId);
+  if (!sp) return [];
+  const out = new Map<number, LegalMove>();
+  const add = (id: string, source: MoveSource, level?: number) => {
+    const m = MOVE_BY_ID.get(id);
+    if (m && !out.has(m.value)) out.set(m.value, { move: m, source, level });
+  };
+  const seen = new Set<string>();
+  const collect = (s: Species) => {
+    if (seen.has(s.id)) return;
+    seen.add(s.id);
+    for (const [lv, id] of s.lv) add(id, '升级', lv);
+    for (const p of PREVO.get(s.id) ?? []) collect(p);
+  };
+  collect(sp);
+  for (const id of sp.tm) add(id, 'TM');
+  for (const id of sp.hm) add(id, 'HM');
+  for (const id of sp.tutor) add(id, '教学习');
+  for (const id of sp.egg) add(id, '蛋招');
+  return [...out.values()].sort((a, b) => a.move.value - b.move.value);
+}
+
+export function searchSpecies(q: string) {
   const s = q.trim().toLowerCase();
   if (!s) return SPECIES;
   return SPECIES.filter((sp) =>
