@@ -11,7 +11,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
   const sp = speciesByValue(mon.species);
   const issues = validateMon(mon, chinese);
   const evTotal = mon.evs.reduce((a, b) => a + b, 0);
-  const setNature = (n: number) => { mon.pid = mon.pid - (mon.pid % 25) + n; onChange(); };
+  const setNature = (n: number) => { mon.pid = mon.pid - (mon.pid % 25) + n; mon.recalcStats(); onChange(); };
 
   return (
     <Modal title={sp ? (chinese && sp.zh ? sp.zh : sp.name) : `物种 #${mon.species}`}
@@ -29,7 +29,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
           <div className="type-row">{sp?.types.map((t: string) => <TypeChip key={t} type={t} />)}</div>
           {mon.isParty && (
             <Field label="等级">
-              <NumberInput value={mon.partyLevel} min={1} max={100} onChange={(v) => { mon.partyLevel = v; onChange(); }} />
+              <NumberInput value={mon.partyLevel} min={1} max={100} onChange={(v) => { mon.partyLevel = v; mon.recalcStats(); onChange(); }} />
             </Field>
           )}
           <Field label="性格">
@@ -74,9 +74,9 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
             <span />
             {STAT_LABELS.map((s) => <span key={s} className="muted small center">{s}</span>)}
             <span className="muted small">IV</span>
-            {mon.ivs.map((v, i) => <NumberInput key={i} value={v} min={0} max={31} onChange={(x) => { mon.setIV(i, x); onChange(); }} />)}
+            {mon.ivs.map((v, i) => <NumberInput key={i} value={v} min={0} max={31} onChange={(x) => { mon.setIV(i, x); mon.recalcStats(); onChange(); }} />)}
             <span className="muted small">EV</span>
-            {mon.evs.map((v, i) => <NumberInput key={i} value={v} min={0} max={252} onChange={(x) => { mon.setEV(i, x); onChange(); }} />)}
+            {mon.evs.map((v, i) => <NumberInput key={i} value={v} min={0} max={252} onChange={(x) => { mon.setEV(i, x); mon.recalcStats(); onChange(); }} />)}
           </div>
           <p className={`hint ${evTotal > 510 ? 'error-text' : ''}`}>努力值总和 {evTotal} / 510</p>
         </Card>
@@ -94,7 +94,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
 
       {pick === 'species' && <Picker title="选择物种" items={SPECIES} search={(it, q) => it.name.toLowerCase().includes(q) || (it.zh ?? '').includes(q) || it.id.toLowerCase().includes(q)}
         render={(it) => <span>{it.zh ? `${it.zh} · ` : ''}{it.name}<span className="muted mono"> #{it.value}</span></span>}
-        onPick={(it) => { mon.species = it.value; onChange(); }} onClose={() => setPick(null)} />}
+        onPick={(it) => { mon.species = it.value; mon.recalcStats(); onChange(); }} onClose={() => setPick(null)} />}
       {pick === 'item' && <Picker title="选择道具" items={ITEMS} search={(it, q) => it.name.toLowerCase().includes(q) || (it.zh ?? '').includes(q)}
         render={(it) => <span>{it.zh || it.name}<span className="muted mono"> #{it.value}</span></span>}
         onPick={(it) => { mon.heldItem = it.value; onChange(); }} onClose={() => setPick(null)} />}

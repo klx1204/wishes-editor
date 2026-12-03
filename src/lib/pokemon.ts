@@ -43,6 +43,14 @@ export interface MonStats {
   hp: number; atk: number; def: number; spa: number; spd: number; spe: number;
 }
 
+const NATURE_MODS: ([number, number] | null)[] = [
+  null, [1, 2], [1, 5], [1, 3], [1, 4],
+  [2, 1], null, [2, 5], [2, 3], [2, 4],
+  [5, 1], [5, 2], null, [5, 3], [5, 4],
+  [3, 1], [3, 2], [3, 5], null, [3, 4],
+  [4, 1], [4, 2], [4, 5], [4, 3], null,
+];
+
 export class BoxMon {
   data: Uint8Array;
   constructor(data: Uint8Array) {
@@ -170,6 +178,35 @@ export class BoxMon {
     };
   }
   get status() { return this.isParty ? u32(this.data, 0x50) : 0; }
+
+  /** Recalculate party stats from species base, IVs, EVs, level and nature. */
+  recalcStats() {
+    if (!this.isParty) return;
+    const sp = SPECIES_BY_VALUE.get(this.species);
+    if (!sp) return;
+    const level = this.partyLevel;
+    const ivs = this.ivs;
+    const evs = this.evs;
+    const mod = NATURE_MODS[this.nature];
+    const calc = (i: number) => {
+      const core = Math.floor(((2 * sp.stats[i] + ivs[i] + Math.floor(evs[i] / 4)) * level) / 100);
+      if (i === 0) return core + level + 10;
+      let v = core + 5;
+      if (mod) {
+        if (mod[0] === i) v = Math.floor(v * 1.1);
+        if (mod[1] === i) v = Math.floor(v * 0.9);
+      }
+      return v;
+    };
+    const hp = sp.id === 'SPECIES_SHEDINJA' ? 1 : calc(0);
+    w16(this.data, 0x58, hp);
+    w16(this.data, 0x56, hp);
+    w16(this.data, 0x5a, calc(1));
+    w16(this.data, 0x5c, calc(2));
+    w16(this.data, 0x5e, calc(5));
+    w16(this.data, 0x60, calc(3));
+    w16(this.data, 0x62, calc(4));
+  }
 
   get nickname() { return decodeText(this.nicknameBytes); }
   get otName() { return decodeText(this.otNameBytes); }
