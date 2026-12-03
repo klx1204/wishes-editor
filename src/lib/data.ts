@@ -26,7 +26,7 @@ export interface Move {
   id: string; value: number; name: string; zh: string; power: number; acc: number; pp: number;
   type: string; cat: string; desc?: string; descZh?: string;
 }
-export interface Item { id: string; value: number; name: string; zh: string; pocket: string }
+export interface Item { id: string; value: number; name: string; zh: string; pocket: string; move?: string; ability?: string }
 export interface Ability { id: string; value: number; name: string; zh: string; desc?: string; descZh?: string }
 
 export const SPECIES = speciesJson as unknown as Species[];
@@ -115,6 +115,30 @@ export const TYPE_COLOR: Record<string, string> = {
   ELECTRIC: '#fac000', PSYCHIC: '#ef4179', ICE: '#3dcef3', DRAGON: '#5060e1',
   DARK: '#624d4e', FAIRY: '#ef70ef', STELLAR: '#40b5a5', MYSTERY: '#68a090',
 };
+
+export const AM_BLACKLIST = new Set([
+  'ABILITY_MULTITYPE', 'ABILITY_RKS_SYSTEM', 'ABILITY_STANCE_CHANGE',
+  'ABILITY_BATTLE_BOND', 'ABILITY_POWER_CONSTRUCT', 'ABILITY_SCHOOLING',
+  'ABILITY_SHIELDS_DOWN', 'ABILITY_DISGUISE', 'ABILITY_GULP_MISSILE',
+  'ABILITY_ICE_FACE', 'ABILITY_HUNGER_SWITCH', 'ABILITY_ZEN_MODE',
+  'ABILITY_FORECAST', 'ABILITY_FLOWER_GIFT', 'ABILITY_ZERO_TO_HERO',
+  'ABILITY_COMMANDER', 'ABILITY_AS_ONE_ICE_RIDER', 'ABILITY_AS_ONE_SHADOW_RIDER',
+  'ABILITY_ILLUSION', 'ABILITY_IMPOSTER', 'ABILITY_COMATOSE',
+]);
+
+export function itemDisplayName(it: Item): string {
+  if (it.ability) {
+    const a = ABILITY_BY_ID.get(it.ability);
+    return `AM ${a?.zh || a?.name || it.name.replace(/^AM\s*/, '')}`;
+  }
+  return it.zh || it.name;
+}
+
+export function itemDescription(it: Item): string {
+  if (it.ability) return ABILITY_BY_ID.get(it.ability)?.descZh || '';
+  if (it.move) return MOVE_BY_ID.get(it.move)?.descZh || '';
+  return '';
+}
 
 export const POCKET_MAP: Record<string, string> = {
   items: 'POCKET_ITEMS',

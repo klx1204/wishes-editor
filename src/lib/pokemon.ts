@@ -139,6 +139,11 @@ export class BoxMon {
   }
 
   get pokerus() { return this.sub(3)[0]; }
+  get pokerusStrain() { return (this.sub(3)[0] >> 4) & 0xf; }
+  get pokerusDays() { return this.sub(3)[0] & 0xf; }
+  setPokerus(strain: number, days: number) {
+    this.edit((s) => { s[3][0] = ((strain & 0xf) << 4) | (days & 0xf); });
+  }
   get metLocation() { return this.sub(3)[1]; }
   get metLevel() { return u16(this.sub(3), 2) & 0x7f; }
   get metGame() { return (u16(this.sub(3), 2) >> 7) & 0xf; }
@@ -154,9 +159,16 @@ export class BoxMon {
     });
   }
   get nature() { return this.pid % 25; }
-  get shiny() {
+  get naturalShiny() {
     const x = (this.pid ^ this.otId) >>> 0;
     return (((x & 0xffff) ^ (x >>> 16)) & 0xffff) < 8;
+  }
+  get shinyModifier() { return (u16(this.data, 0x1e) >> 14) & 1; }
+  get shiny() { return this.naturalShiny !== !!this.shinyModifier; }
+  set shiny(v: boolean) {
+    const bit = this.naturalShiny !== v ? 1 : 0;
+    const x = u16(this.data, 0x1e);
+    w16(this.data, 0x1e, (x & ~(1 << 14)) | (bit << 14));
   }
   get abilityNum() {
     return (u32(this.sub(3), 8) >>> 29) & 3;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { SaveFile, POCKETS, O_BAG, u16, w16 } from '../lib/save';
-import { ITEMS, itemByValue, POCKET_MAP } from '../lib/data';
+import { ITEMS, itemByValue, POCKET_MAP, itemDisplayName, itemDescription, MOVE_BY_ID, ABILITY_BY_ID, TYPE_ZH, CAT_ZH } from '../lib/data';
 import { Card, NumberInput, Button, SectionTitle, Picker, Empty } from './ui';
 
 const POCKET_OFFSET = [0, 30, 60, 76, 140];
@@ -30,7 +30,7 @@ export function BagPanel({ save, onChange }: { save: SaveFile; onChange: () => v
       <Card>
         <div className="bag-list">
           {rows.map(({ i, id, qty, item }) => {
-            const label = item ? (item.zh || item.name) : '';
+            const label = item ? itemDisplayName(item) : '';
             if (q.trim() && !label.toLowerCase().includes(q.toLowerCase())) return null;
             return (
               <div key={i} className={`bag-row ${id ? '' : 'empty'}`}>
@@ -47,8 +47,23 @@ export function BagPanel({ save, onChange }: { save: SaveFile; onChange: () => v
         </div>
       </Card>
       {pick !== null && (
-        <Picker title={`选择${pocket.label}`} items={pocketItems} search={(it, query) => it.name.toLowerCase().includes(query) || (it.zh ?? '').includes(query)}
-          render={(it) => <span>{it.zh || it.name}<span className="muted mono"> #{it.value}</span></span>}
+        <Picker title={`选择${pocket.label}`} items={pocketItems}
+          search={(it, query) => {
+            const mv = it.move ? MOVE_BY_ID.get(it.move) : undefined;
+            const ab = it.ability ? ABILITY_BY_ID.get(it.ability) : undefined;
+            return itemDisplayName(it).toLowerCase().includes(query) || it.name.toLowerCase().includes(query) ||
+              (mv?.zh ?? '').includes(query) || (ab?.zh ?? '').includes(query);
+          }}
+          render={(it) => {
+            const mv = it.move ? MOVE_BY_ID.get(it.move) : undefined;
+            const ab = it.ability ? ABILITY_BY_ID.get(it.ability) : undefined;
+            return <div>
+              <div className="pick-title"><strong>{itemDisplayName(it)}</strong>
+                {mv && <span className="muted"> · {TYPE_ZH[mv.type] ?? mv.type} · {CAT_ZH[mv.cat] ?? mv.cat} · {mv.power || '—'} 威力</span>}
+              </div>
+              <p className="pick-desc">{mv ? mv.descZh : ab ? ab.descZh : ''}</p>
+            </div>;
+          }}
           onPick={(it) => { w16(save.sb1, base + pick * 4, it.value); if (save.bagQty(base + pick * 4 + 2) === 0) save.setBagQty(base + pick * 4 + 2, 1); onChange(); }}
           onClose={() => setPick(null)} placeholder="搜索道具名 / 编号" />
       )}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { BoxMon, encodeDefaultNickname } from '../lib/pokemon';
-import { SPECIES, ITEMS, ABILITIES, ABILITY_BY_ID, speciesByValue, moveByValue, abilityByValue, itemByValue, TYPE_ZH, CAT_ZH, legalMoves } from '../lib/data';
-import { NATURE_NAMES, validateMon } from '../lib/validation';
+import { SPECIES, ITEMS, ABILITIES, ABILITY_BY_ID, MOVE_BY_ID, speciesByValue, moveByValue, abilityByValue, itemByValue, itemDisplayName, TYPE_ZH, CAT_ZH, legalMoves, AM_BLACKLIST } from '../lib/data';
+import { NATURE_INFO, validateMon } from '../lib/validation';
 import { Button, Card, Field, Modal, NumberInput, Picker, Pill, TypeChip } from './ui';
 
 const STAT_LABELS = ['HP', '攻击', '防御', '特攻', '特防', '速度'];
@@ -39,9 +39,10 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
           )}
           <Field label="性格">
             <select className="input" value={mon.nature} onChange={(e) => setNature(Number(e.target.value))}>
-              {NATURE_NAMES.map((n, i) => <option key={i} value={i}>{n}</option>)}
+              {NATURE_INFO.map((n, i) => <option key={i} value={i}>{n.name}{n.up ? `（+${n.up} -${n.down}）` : '（无修正）'}</option>)}
             </select>
           </Field>
+          <p className="muted small">性格效果：{NATURE_INFO[mon.nature].up ? `+${NATURE_INFO[mon.nature].up} / -${NATURE_INFO[mon.nature].down}` : '无修正'}</p>
           <Field label="默认特性" hint="物种有 3 个槽位，选其中一个">
             <select className="input" value={mon.abilityNum} onChange={(e) => { mon.abilityNum = Number(e.target.value); onChange(); }}>
               {(sp?.abilities ?? []).map((a: string, i: number) => {
@@ -65,9 +66,18 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
               <Button size="sm" onClick={() => { mon.nicknameBytes = encodeDefaultNickname(mon.species, chinese); onChange(); }}>恢复默认</Button>
             </div>
           </Field>
+          <div className="row wrap">
+            <label className="check-row"><input type="checkbox" checked={mon.shiny} onChange={(e) => { mon.shiny = e.target.checked; onChange(); }} /> 异色（闪光）</label>
+            <span className="muted small">Pokérus</span>
+            <NumberInput value={mon.pokerusStrain} min={0} max={15} onChange={(v) => { mon.setPokerus(v, mon.pokerusDays); onChange(); }} />
+            <span className="muted small">毒株</span>
+            <NumberInput value={mon.pokerusDays} min={0} max={15} onChange={(v) => { mon.setPokerus(mon.pokerusStrain, v); onChange(); }} />
+            <span className="muted small">剩余天数</span>
+          </div>
+          <p className="hint">Pokérus 0/0 = 未感染；异色开关只翻转闪光标记，不会改变性格/性别/特性。</p>
           <Field label="持有道具">
             <div className="row">
-              <span className="readonly grow">{mon.heldItem ? (itemByValue(mon.heldItem)?.zh || itemByValue(mon.heldItem)?.name || `#${mon.heldItem}`) : '无'}</span>
+              <span className="readonly grow">{mon.heldItem ? (mon.heldItem ? itemDisplayName(itemByValue(mon.heldItem)!) : '') : '无'}</span>
               <Button size="sm" onClick={() => setPick('item')}>更换</Button>
             </div>
           </Field>
@@ -117,12 +127,23 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
       </Card>
 
       {pick === 'species' && <Picker title="选择物种" items={SPECIES} search={(it, q) => it.name.toLowerCase().includes(q) || (it.zh ?? '').includes(q) || it.id.toLowerCase().includes(q)}
-        render={(it) => <span>{it.zh ? `${it.zh} · ` : ''}{it.name}<span className="muted mono"> #{it.value}</span></span>}
+        render={(it) => <span>{it.zh ? `${it.zh} · ` : ''}{it.name}<span className="muted"> · 图鉴 #{it.dex || it.value}</span></span>}
         onPick={(it) => { mon.species = it.value; mon.recalcStats(); onChange(); }} onClose={() => setPick(null)} />}
-      {pick === 'item' && <Picker title="选择道具" items={ITEMS} search={(it, q) => it.name.toLowerCase().includes(q) || (it.zh ?? '').includes(q)}
-        render={(it) => <span>{it.zh || it.name}<span className="muted mono"> #{it.value}</span></span>}
+      {pick === 'item' && <Picker title="选择道具" items={ITEMS}
+        search={(it, q) => itemDisplayName(it).toLowerCase().includes(q) || it.name.toLowerCase().includes(q) ||
+          (it.move ? (MOVE_BY_ID.get(it.move)?.zh ?? '') : '').includes(q)}
+        render={(it) => {
+          const mv = it.move ? MOVE_BY_ID.get(it.move) : undefined;
+          const ab = it.ability ? ABILITY_BY_ID.get(it.ability) : undefined;
+          return <div>
+            <div className="pick-title"><strong>{itemDisplayName(it)}</strong>
+              {mv && <span className="muted"> · {TYPE_ZH[mv.type] ?? mv.type} · {CAT_ZH[mv.cat] ?? mv.cat} · {mv.power || '—'} 威力</span>}
+            </div>
+            <p className="pick-desc">{mv ? mv.descZh : ab ? ab.descZh : ''}</p>
+          </div>;
+        }}
         onPick={(it) => { mon.heldItem = it.value; onChange(); }} onClose={() => setPick(null)} />}
-      {pick === 'ability' && <Picker title="选择 Ability Machine 特性" items={[{ value: 0, id: 'ABILITY_NONE', name: '默认', zh: '默认', descZh: '使用物种默认特性' }, ...ABILITIES]}
+      {pick === 'ability' && <Picker title="选择 Ability Machine 特性（已排除游戏黑名单）" items={[{ value: 0, id: 'ABILITY_NONE', name: '默认', zh: '默认', descZh: '使用物种默认特性' }, ...ABILITIES.filter((a) => !AM_BLACKLIST.has(a.id))]}
         search={(it, q) => it.name.toLowerCase().includes(q) || (it.zh ?? '').includes(q)}
         render={(it) => <div><strong>{it.zh || it.name}</strong><p className="pick-desc">{it.descZh || (it as { desc?: string }).desc || ''}</p></div>}
         onPick={(it) => { mon.customAbility = it.value; onChange(); }} onClose={() => setPick(null)} />}

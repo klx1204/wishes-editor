@@ -222,10 +222,20 @@ def parse_items():
     for name, fld in parse_constant_table(t, 'ITEM', {
         'name': r'\.name\s*=\s*(?:ITEM_NAME|_)\("([^"]*)"\)',
         'pocket': r'\.pocket\s*=\s*(POCKET_\w+)',
+        'sec': r'\.secondaryId\s*=\s*(\w+)',
     }):
-        if 'name' not in fld or name not in values:
+        if 'name' not in fld:
             continue
-        out.append({'id': name, 'value': values[name], 'name': fld['name'], 'zh': zh.get(name, {}).get('name', ''), 'pocket': fld.get('pocket', '')})
+        move = fld.get('sec', '') if fld.get('sec', '').startswith('MOVE_') else ''
+        ability = fld.get('sec', '') if fld.get('sec', '').startswith('ABILITY_') else ''
+        value = values.get(name)
+        if (name.startswith('ITEM_TM_') or name.startswith('ITEM_HM_')) and name != 'ITEM_TM_CASE':
+            move = 'MOVE_' + name.split('_', 2)[2]
+            value = values.get('ITEM_' + fld['name'])  # TM01 / HM01
+        if value is None:
+            continue
+        out.append({'id': name, 'value': value, 'name': fld['name'], 'zh': zh.get(name, {}).get('name', ''),
+                    'pocket': fld.get('pocket', ''), 'move': move, 'ability': ability})
     return out
 
 
