@@ -157,7 +157,7 @@ for (const s of SPECIES) {
   }
 }
 
-export type MoveSource = '升级' | 'TM' | 'HM' | '教学习' | '蛋招';
+export type MoveSource = '升级' | 'TM' | 'HM' | '定点教学' | '蛋招';
 export interface LegalMove { move: Move; source: MoveSource; level?: number }
 
 export function legalMoves(speciesId: number): LegalMove[] {
@@ -178,7 +178,7 @@ export function legalMoves(speciesId: number): LegalMove[] {
   collect(sp);
   for (const id of sp.tm) add(id, 'TM');
   for (const id of sp.hm) add(id, 'HM');
-  for (const id of sp.tutor) add(id, '教学习');
+  for (const id of sp.tutor) add(id, '定点教学');
   for (const id of sp.egg) add(id, '蛋招');
   return [...out.values()].sort((a, b) => a.move.value - b.move.value);
 }
