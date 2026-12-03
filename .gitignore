@@ -3,3 +3,4 @@ dist
 _test.srm
 .DS_Store
 *.local
+tsconfig.tsbuildinfo
