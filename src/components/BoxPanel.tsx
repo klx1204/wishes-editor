@@ -36,7 +36,7 @@ export function BoxPanel({ save, chinese, onEdit }: { save: SaveFile; chinese: b
             return (
               <button key={i} className="box-slot" onClick={() => onEdit(box, i)}>
                 <span className="slot-index">{i + 1}</span>
-                <strong>{label}</strong>
+                <strong>{label}</strong><span className="level">Lv.{m.partyLevel}</span>
                 <span className="box-nick">{m.nickname}</span>
                 {m.shiny && <Pill tone="gold">★</Pill>}
                 {errors > 0 && <Pill tone="red">{errors}</Pill>}

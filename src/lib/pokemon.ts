@@ -43,6 +43,9 @@ export interface MonStats {
   hp: number; atk: number; def: number; spa: number; spd: number; spe: number;
 }
 
+const STAT_MAP = [0, 1, 2, 4, 5, 3];
+const IV_SHIFTS = [0, 5, 10, 15, 20, 25];
+
 const NATURE_MODS: ([number, number] | null)[] = [
   null, [1, 2], [1, 5], [1, 3], [1, 4],
   [2, 1], null, [2, 5], [2, 3], [2, 4],
@@ -141,8 +144,10 @@ export class BoxMon {
   get pp(): number[] { const s = this.sub(1); return [8, 9, 10, 11].map((o) => s[o] & 0x7f); }
   setPP(i: number, v: number) { this.edit((s) => { s[1][8 + i] = (s[1][8 + i] & 0x80) | (v & 0x7f); }); }
 
-  get evs(): number[] { const s = this.sub(2); return [0, 1, 2, 3, 4, 5].map((o) => s[o]); }
-  setEV(i: number, v: number) { this.edit((s) => { s[2][i] = v & 0xff; }); }
+  // UI order: HP, Atk, Def, SpA, SpD, Spe
+  // substruct order: HP, Atk, Def, Spe, SpA, SpD
+  get evs(): number[] { const s = this.sub(2); return STAT_MAP.map((o) => s[o]); }
+  setEV(i: number, v: number) { this.edit((s) => { s[2][STAT_MAP[i]] = v & 0xff; }); }
   get customAbility() { return u16(this.sub(2), 6); }
   set customAbility(v: number) { this.edit((s) => w16(s[2], 6, v)); }
   get paw(): number[] {
@@ -164,12 +169,12 @@ export class BoxMon {
   get metGame() { return (u16(this.sub(3), 2) >> 7) & 0xf; }
   get ivs(): number[] {
     const v = u32(this.sub(3), 4);
-    return [0, 5, 10, 15, 20, 25].map((sh) => (v >>> sh) & 0x1f);
+    return STAT_MAP.map((k) => (v >>> IV_SHIFTS[k]) & 0x1f);
   }
   setIV(i: number, val: number) {
     this.edit((s) => {
       const v = u32(s[3], 4);
-      const sh = [0, 5, 10, 15, 20, 25][i];
+      const sh = IV_SHIFTS[STAT_MAP[i]];
       w32(s[3], 4, (v & ~(0x1f << sh)) | ((val & 0x1f) << sh));
     });
   }

@@ -33,11 +33,9 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
             </div>
           </Field>
           <div className="type-row">{sp?.types.map((t: string) => <TypeChip key={t} type={t} />)}</div>
-          {mon.isParty && (
-            <Field label="等级">
-              <NumberInput value={mon.partyLevel} min={1} max={100} onChange={(v) => { mon.partyLevel = v; mon.recalcStats(); onChange(); }} />
-            </Field>
-          )}
+          <Field label={mon.isParty ? '等级' : '等级（盒子按经验值）'}>
+            <NumberInput value={mon.partyLevel} min={1} max={100} onChange={(v) => { mon.partyLevel = v; mon.recalcStats(); onChange(); }} />
+          </Field>
           <Field label="性格">
             <select className="input" value={mon.nature} onChange={(e) => setNature(Number(e.target.value))}>
               {NATURE_INFO.map((n, i) => <option key={i} value={i}>{n.name}{n.up ? `（+${n.up} -${n.down}）` : '（无修正）'}</option>)}
@@ -129,7 +127,7 @@ export function MonEditor({ mon, chinese, onChange, onClose }: { mon: BoxMon; ch
 
       {pick === 'species' && <Picker title="选择物种" items={SPECIES} search={(it, q) => it.name.toLowerCase().includes(q) || (it.zh ?? '').includes(q) || it.id.toLowerCase().includes(q)}
         render={(it) => <span>{speciesLabel(it, chinese)}<span className="muted"> · 图鉴 #{it.dex || it.value}</span></span>}
-        onPick={(it) => { mon.species = it.value; mon.recalcStats(); onChange(); }} onClose={() => setPick(null)} />}
+        onPick={(it) => { mon.species = it.value; if (!mon.nickname) mon.nicknameBytes = encodeDefaultNickname(it.value, chinese); mon.recalcStats(); onChange(); }} onClose={() => setPick(null)} />}
       {pick === 'item' && <Picker title="选择道具" items={ITEMS}
         search={(it, q) => itemDisplayName(it).toLowerCase().includes(q) || it.name.toLowerCase().includes(q) ||
           (it.move ? (MOVE_BY_ID.get(it.move)?.zh ?? '') : '').includes(q)}
